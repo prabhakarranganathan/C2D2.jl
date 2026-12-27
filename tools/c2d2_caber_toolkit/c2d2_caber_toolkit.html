@@ -169,6 +169,8 @@
       <div class="field"><div class="row"><label>Steady curve up to Wi <span class="key">Wi_max</span></label><input type="number" id="Wi_max" step="any"/></div>
         <div class="help">The largest Wi on the steady-extension curve. Wi = ε̇λ<sub>1</sub>.</div></div>
       <div class="field"><div class="row"><label>Spring law <span class="key">fe_model</span></label><select id="fe"><option value="fenepm">FENE-PM</option><option value="fenepme">FENE-PME</option><option value="fenep">FENE-P</option></select></div></div>
+      <div class="field"><div class="row"><label>End-plate closure <span class="key">x_closure</span></label><select id="xclos"><option value="semenov">energy cap (default)</option><option value="standard">standard, fixed X_e = 3/2</option></select></div>
+        <div class="help">CaBER runs only. The factor X of the capillary term (2X−1)/R rises from its viscous value as the polymer takes over the capillary pressure. With the <b>energy cap</b>, its elastic value follows from the free energy the chains store (Semenov &amp; Nyrkova 2022). <b>Standard</b> uses the fixed value 3/2, as all versions of C2D2.jl before 1.2.0 did. FENE-PME with N<sub>m</sub> &gt; 1 has no free energy of this kind and needs <b>standard</b>.</div></div>
       <div class="field"><div class="row"><label>Drag model <span class="key">drag_model</span></label><select id="drag"><option value="c2d2">C2D2</option><option value="c1d2">C1D2 (conformation only)</option><option value="constant">constant drag</option></select></div>
         <div class="help">Switch away from C2D2 only for comparisons.</div></div>
       <div class="field"><div class="row"><label>Drag interpolation <span class="key">drag_interp</span></label><select id="dragInterp"><option value="RP">RP (original blob model, report scheme)</option><option value="OESCUI">OESCUI (shielded-blob, smooth blend)</option><option value="OESI">OESI (shielded-blob, piecewise)</option><option value="BARECUI">BARECUI (bare-blob, smooth blend)</option><option value="BAREI">BAREI (bare-blob, piecewise)</option><option value="CU">CU (legacy Churchill–Usagi blend, experimental)</option></select></div>
@@ -381,7 +383,7 @@ Note the full path of the folder you get. The page asks for it.
 <li><strong>Hencky strain</strong> ε = 2 ln(R<sub>0</sub>/R).</li>
 <li><strong>M</strong> is the mean-square stretch of the chain relative to equilibrium. The column <code>E2</code> = Σ<sub>p</sub> S<sub>p</sub> tr <strong>M</strong><sub>p</sub> equals N<sub>m</sub> at equilibrium, so M = <code>E2</code>/N<sub>m</sub>; the viewer plots M.</li>
 <li><strong>η̃<sub>p</sub></strong> (column <code>etaE1</code>) is the polymer contribution to the extensional viscosity, scaled with n k<sub>B</sub>T λ<sub>1</sub>, where n is the number density of chains. Stresses <code>tau_*</code> are the polymer stress scaled with n k<sub>B</sub>T, in the solver's sign convention (negative in tension).</li>
-<li>The mid-filament stress balance is 3Wi = (2X−1)De/R + K̃ N<sub>1,p</sub>. In terms of the output columns this reads <code>viscstress = capstress + polystress</code>, where <code>viscstress</code> = 3Wi is the solvent stress, <code>capstress</code> = (2X−1)De/R is the capillary stress and <code>polystress</code> = K̃N<sub>1,p</sub> is the polymer term. In the solver's sign convention <code>polystress</code> is negative in tension, so −<code>polystress</code> is the polymer's tensile stress. K̃ (column <code>K_til</code>) = U<sub>1</sub>φ weighs polymer stress against solvent stress, with U<sub>1</sub> = U<sub>Z</sub>λ<sub>1</sub>/λ<sub>Z</sub>.</li>
+<li>The mid-filament stress balance is 3Wi = (2X−1)De/R + K̃ N<sub>1,p</sub>. In terms of the output columns this reads <code>viscstress = capstress + polystress</code>, where <code>viscstress</code> = 3Wi is the solvent stress, <code>capstress</code> = (2X−1)De/R is the capillary stress and <code>polystress</code> = K̃N<sub>1,p</sub> is the polymer term. In the solver's sign convention <code>polystress</code> is negative in tension, so −<code>polystress</code> is the polymer's tensile stress. K̃ (column <code>K_til</code>) = U<sub>1</sub>φ/C<sub>φ</sub> weighs polymer stress against solvent stress, with U<sub>1</sub> = U<sub>Z</sub>λ<sub>1</sub>/λ<sub>Z</sub>. The page does not write the overlap constant <code>C_phi</code>, so C<sub>φ</sub> has the default of C2D2.jl (0.5 from v1.2.0, 1 before; U<sub>Z</sub> was halved with it, and K̃ is the same).</li>
 </ul>
 <h3>Output columns</h3>
 <p><strong><code>outputs/caber_*/summary.csv</code></strong></p>
@@ -458,7 +460,7 @@ Note the full path of the folder you get. The page asks for it.
 </tr>
 <tr>
 <td>X</td>
-<td>the slender-filament geometry factor in (2X−1)/R, which moves from X<sub>v</sub> ≈ 0.713 (viscous) towards X<sub>e</sub> = 3/2 (elastic)</td>
+<td>the slender-filament geometry factor in (2X−1)/R, which moves from X<sub>v</sub> ≈ 0.713 (viscous) towards its elastic value: X* = (1+ψ*)/2 with the energy cap, 3/2 with the standard closure</td>
 </tr>
 <tr>
 <td>N1_p</td>
@@ -466,7 +468,7 @@ Note the full path of the folder you get. The page asks for it.
 </tr>
 <tr>
 <td>K_til</td>
-<td>K̃ = U<sub>1</sub>φ</td>
+<td>K̃ = U<sub>1</sub>φ/C<sub>φ</sub></td>
 </tr>
 <tr>
 <td>capstress</td>
@@ -479,6 +481,14 @@ Note the full path of the folder you get. The page asks for it.
 <tr>
 <td>viscstress</td>
 <td>solvent stress, 3Wi</td>
+</tr>
+<tr>
+<td>psi</td>
+<td>ψ, the polymer tensile stress over the capillary pressure, limited to ψ*</td>
+</tr>
+<tr>
+<td>psistar</td>
+<td>ψ*, the largest value ψ can take (2 with the standard closure); psi and psistar are written from v1.2.0</td>
 </tr>
 </tbody>
 </table>
@@ -522,7 +532,7 @@ Note the full path of the folder you get. The page asks for it.
 <ul>
 <li>With <strong>N<sub>m</sub> &gt; 1</strong> the default (<code>blob</code>) relaxation spectrum lets each mode cross over from Zimm to Rouse as the chain stretches and the solution crowds. This multimode spectrum has not yet been through peer review. The pure Rouse and Zimm scalings are offered as checks.</li>
 <li>A <strong>prestretch</strong> ε<sub>0</sub> is applied affinely to every mode. With more than one mode the fast modes then start far from equilibrium, which is not physical, so we use prestretch with the single-mode model only.</li>
-<li>Every key the page writes is read by the C2D2.jl v1.0.0 input readers (<code>StyextRunContext.jl</code>, <code>UsyextRunContext.jl</code>). The inputs are plain TOML and can be edited by hand.</li>
+<li>Every key the page writes is read by the C2D2.jl v1.2.0 input readers (<code>StyextRunContext.jl</code>, <code>UsyextRunContext.jl</code>). The inputs are plain TOML and can be edited by hand.</li>
 <li>Problems, questions: Prabhakar Ranganathan, prabhakar.ranganathan@monash.edu.</li>
 </ul>
 </div></main>
@@ -658,7 +668,7 @@ const PRESETS = [
  ["Z3",2.8e6,3774,20000,6.020336,29.19714,0.010235],["Z4",2.8e6,3774,30000,9.030505,43.79571,0.015352]];
 const SWEEPS = [["none","no sweep"],["NK","N<sub>K</sub>"],["phi","φ"],["hK","h*<sub>K</sub>"],["De","De"],["eps0","ε<sub>0</sub>"]];
 const SKEY = {NK:"NK",phi:"phi",hK:"hK",De:"De",eps0:"eps0"};
-const DEFAULTS = {NK:3774,phi:3.010168,hK:0.015,Nm:1,De:14.59857,eps0:0,strain_max:25,dstrain_out:0.01,maxfrac:0.95,Wi_max:3,maxwall:3600,pphi:2,qoes:0};
+const DEFAULTS = {NK:3774,phi:3.010168,hK:0.015,Nm:1,De:14.59857,eps0:0,strain_max:25,dstrain_out:0.01,maxfrac:0.95,Wi_max:3,maxwall:3600,pphi:2,qoes:0,xclos:"semenov"};
 const PPHI_DEFAULT = s=>s==="CU"?1.86:2;
 const NEEDS_PPHI = s=>["CU","OESCUI","BARECUI"].includes(s);
 const IS_OES = s=>["OESI","OESCUI"].includes(s);
@@ -719,7 +729,7 @@ function sweepValues(){
 }
 function readParams(){
   const P={}; for(const k of ["NK","phi","hK","Nm","De","eps0","strain_max","dstrain_out","maxfrac","Wi_max","maxwall"]) P[k]=parseFloat($(k).value);
-  P.Nm=Math.round(P.Nm); P.spectrum=$("spectrum").value; P.fe=$("fe").value; P.drag=$("drag").value; P.dragInterp=$("dragInterp").value; P.pphi=parseFloat($("pphi").value); P.qoes=parseFloat($("qoes").value);
+  P.Nm=Math.round(P.Nm); P.spectrum=$("spectrum").value; P.fe=$("fe").value; P.drag=$("drag").value; P.dragInterp=$("dragInterp").value; P.pphi=parseFloat($("pphi").value); P.qoes=parseFloat($("qoes").value); P.xclos=$("xclos").value;
   return P;
 }
 function stamp(){ const d=new Date(), z=n=>String(n).padStart(2,"0"); return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; }
@@ -737,6 +747,7 @@ function buildPlan(){
   if(sp!=="De") chk(P.De>0,"De must be positive"); if(sp!=="eps0") chk(P.eps0>=0,"ε0 cannot be negative");
   if(NEEDS_PPHI(P.dragInterp)) chk(isFinite(P.pphi)&&P.pphi>0,"p_phi must be positive for the CU, OESCUI and BARECUI schemes");
   if(IS_OES(P.dragInterp)) chk(isFinite(P.qoes)&&P.qoes>=0,"q_oes must be zero or positive for the OESI and OESCUI schemes");
+  chk(!(P.xclos==="semenov"&&P.fe==="fenepme"&&P.Nm>1),"the energy-cap closure is not defined for FENE-PME with Nm > 1: choose another spring law, or x_closure = standard");
   if(sp!=="none"){ chk(vals.length>0,"give at least one sweep value"); chk(vals.every(v=>isFinite(v)),"a sweep value is not a number");
     if(["NK","phi","hK","De"].includes(sp)) chk(vals.every(v=>v>0),"sweep values must be positive"); if(sp==="eps0") chk(vals.every(v=>v>=0),"ε0 cannot be negative");
     chk(new Set(vals).size===vals.length,"a sweep value is repeated"); }
@@ -803,6 +814,7 @@ ${MODEL_BLOCK(q)}
 kind   = "caber"
 De     = ${tomlNum(q.De)}    # lambda_1 / t_v,  t_v = eta_s R0 / sigma
 alphas = [-0.5, -0.5, 1.0]
+x_closure = "${q.xclos}"    # end-plate closure (C2D2.jl >= 1.2.0; older versions ignore it)
 
 [limits]
 max_frac_stretch_sq = ${tomlNum(q.maxfrac)}
@@ -881,7 +893,7 @@ function runsCsv(plan){
 }
 function sweepJson(plan,tag,folder){
   const pre=PRESETS.find(x=>x[0]===$("preset").value);
-  const fixed={NK:plan.P.NK,phi:plan.P.phi,hK_star:plan.P.hK,Nm:plan.P.Nm,spectrum_model:plan.P.Nm>1?plan.P.spectrum:"auto",De:plan.P.De,eps0:plan.P.eps0,fe_model:plan.P.fe,drag_model:plan.P.drag,drag_interp:plan.P.dragInterp,...(NEEDS_PPHI(plan.P.dragInterp)?{p_phi:plan.P.pphi}:{}),...(IS_OES(plan.P.dragInterp)?{q_oes:plan.P.qoes}:{}),strain_max:plan.P.strain_max};
+  const fixed={NK:plan.P.NK,phi:plan.P.phi,hK_star:plan.P.hK,Nm:plan.P.Nm,spectrum_model:plan.P.Nm>1?plan.P.spectrum:"auto",De:plan.P.De,eps0:plan.P.eps0,fe_model:plan.P.fe,drag_model:plan.P.drag,drag_interp:plan.P.dragInterp,...(NEEDS_PPHI(plan.P.dragInterp)?{p_phi:plan.P.pphi}:{}),...(IS_OES(plan.P.dragInterp)?{q_oes:plan.P.qoes}:{}),x_closure:plan.P.xclos,strain_max:plan.P.strain_max};
   if(plan.sp!=="none") delete fixed[{NK:"NK",phi:"phi",hK:"hK_star",De:"De",eps0:"eps0"}[plan.sp]];
   return JSON.stringify({tool:"C2D2 CaBER toolkit",version:1,tag,folder,created:new Date().toISOString(),
     preset:pre?{sample:pre[0],Mw:pre[1],ppm:pre[3],lambda1_s:pre[6]}:null,

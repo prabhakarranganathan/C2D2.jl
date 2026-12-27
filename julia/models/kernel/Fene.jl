@@ -35,6 +35,7 @@ using LinearAlgebra: mul!
 export AbstractFeneModel, FenePME, FenePM, FeneP, Hookean
 export FeneResult, eval_fene, na_for_model, fene_peterlin
 export build_fene_model, rouse_weight_matrix, orthogonal_matrix_rouse
+export fene_free_energy, has_free_energy
 
 # ── Model type hierarchy ───────────────────────────────────────────────────────
 
@@ -309,5 +310,102 @@ function rouse_weight_matrix(Nm::Int)::Matrix{Float64}
     return Pi .^ 2
 end
 const _rouse_weight_matrix = rouse_weight_matrix
+
+# ── Stored free energy of the conformation ────────────────────────────────────
+
+"""
+    has_free_energy(model) -> Bool
+
+Whether `fene_free_energy` is defined for this spring law: true for Hookean,
+FENE-PM and FENE-P at any Nm, and for FENE-PME only at Nm = 1.
+
+For FENE-PME with Nm > 1 the Peterlin factor depends on the Rouse-weighted
+E² = Σ_p S_p tr M_p, while the stress weights all modes equally; no free energy
+of the pre-averaged Gaussian form returns that stress for every mode (the
+weights S_p would have to be the same for all p, and S_p = 0 for even p), so
+none is offered rather than an approximation.
+"""
+has_free_energy(::Hookean)   = true
+has_free_energy(::FenePM)    = true
+has_free_energy(::FeneP)     = true
+has_free_energy(m::FenePME)  = m.Nm == 1
+
+# entropic part −½ Σ_p ln det(3 M_p), zero at equilibrium M_p = I/3
+function _entropic_part(M::AbstractMatrix{Float64})
+    s = 0.0
+    @inbounds for p in axes(M, 1), i in 1:3
+        s += log(3.0 * M[p, i])
+    end
+    return -0.5 * s
+end
+
+# Peterlin spring part −(3/2)(Q∞² − Q₀²) ln[(Q∞² − χ)/(Q∞² − χ_eq)], whose χ-derivative is (3/2) f(χ)
+@inline _peterlin_part(chi::Float64, chi_eq::Float64, Q0_sq::Float64, Qinf_sq::Float64) =
+    -1.5 * (Qinf_sq - Q0_sq) * log((Qinf_sq - chi) / (Qinf_sq - chi_eq))
+
+"""
+    fene_free_energy(model, M_diag) -> ΔA
+
+Stored free energy of the conformation, per chain in units of k_BT, relative to
+equilibrium: ΔA = A(M) − A(M_eq), with M_eq = I/3 for every mode.  `M_diag` is
+the Nm×3 matrix of principal modal conformations (columns xx, yy, zz), the
+integrator's state.
+
+The free energy is that of the pre-averaged (Peterlin) Gaussian chain,
+
+    A = Φ(M) − ½ Σ_p ln det(3 M_p),
+
+with the spring part Φ chosen so that 2 M_p ∂A/∂M_p = 3 f_p M_p − I, i.e. the
+code's own polymer stress of mode p (`Stress.polymer_stress`, sign aside).
+For each spring law:
+
+    Hookean   Φ = (3/2) Σ_p (tr M_p − 1)
+    FENE-PM   Φ = −(3/2) N_m (Q∞² − Q₀²) ln[(Q∞² − χ)/(Q∞² − 1)],   χ = Σ_p tr M_p / N_m
+    FENE-P    Φ = −(3/2) (Q∞² − Q₀²) Σ_i ln[(Q∞² − χ_i)/(Q∞² − χ_i,eq)],   χ = W·(tr M_p)
+    FENE-PME  as FENE-PM, N_m = 1 only (see `has_free_energy`)
+
+For a single mode with Q₀² = 1 and Q∞² = N_K all three reduce to
+ΔA = (3/2)(N_K − 1) ln f − ½ ln det(3M), f = (N_K − 1)/(N_K − tr M).
+"""
+function fene_free_energy(::Hookean, M::AbstractMatrix{Float64})::Float64
+    phi = 0.0
+    @inbounds for p in axes(M, 1)
+        phi += M[p, 1] + M[p, 2] + M[p, 3] - 1.0
+    end
+    return 1.5 * phi + _entropic_part(M)
+end
+
+function fene_free_energy(m::FenePME, M::AbstractMatrix{Float64})::Float64
+    has_free_energy(m) || throw(ArgumentError(
+        "fene_free_energy: FENE-PME with Nm = $(m.Nm) > 1 has no free energy consistent with its stress " *
+        "(see `has_free_energy`); use fe_model = \"fenepm\" or \"fenep\", or Nm = 1"))
+    chi = M[1, 1] + M[1, 2] + M[1, 3]          # Y/Nm with S_1 = 1 at Nm = 1
+    return _peterlin_part(chi, 1.0, m.Q0_sq, m.Qinf_sq) + _entropic_part(M)
+end
+
+function fene_free_energy(m::FenePM, M::AbstractMatrix{Float64})::Float64
+    Nm  = m.Nm
+    chi = 0.0
+    @inbounds for p in 1:Nm
+        chi += M[p, 1] + M[p, 2] + M[p, 3]
+    end
+    chi /= Nm
+    return Nm * _peterlin_part(chi, 1.0, m.Q0_sq, m.Qinf_sq) + _entropic_part(M)
+end
+
+function fene_free_energy(m::FeneP, M::AbstractMatrix{Float64})::Float64
+    Nm  = m.Nm
+    W   = m.W
+    phi = 0.0
+    @inbounds for i in 1:Nm
+        chi = 0.0; chi_eq = 0.0
+        for p in 1:Nm
+            chi    += W[i, p] * (M[p, 1] + M[p, 2] + M[p, 3])
+            chi_eq += W[i, p]
+        end
+        phi += _peterlin_part(chi, chi_eq, m.Q0_sq, m.Qinf_sq)
+    end
+    return phi + _entropic_part(M)
+end
 
 end # module Fene

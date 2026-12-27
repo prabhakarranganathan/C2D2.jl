@@ -11,7 +11,7 @@ What is here
   outputs/<id>/   results of each run, created as the runs finish
   logs/           run logs
 
-Fixed: NK = 3774, hK_star = 0.015, Nm = 1, spectrum_model = auto, De = 14.59857, eps0 = 0, fe_model = fenepm, drag_model = c2d2, strain_max = 25
+Fixed: NK = 3774, hK_star = 0.015, Nm = 1, spectrum_model = auto, De = 14.59857, eps0 = 0, fe_model = fenepm, drag_model = c2d2, x_closure = semenov, strain_max = 25
 Sweep: phi = 1.5, 3, 6
 Runs : 3 steady + 3 CaBER
 

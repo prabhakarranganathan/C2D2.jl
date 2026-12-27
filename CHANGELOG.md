@@ -6,16 +6,68 @@ All notable changes to C2D2.jl are documented here. The format follows
 
 ## [Unreleased]
 
-### Fixed
+## [1.2.0] — 2026-12-27
 
-- Documentation: the time `t` of unsteady runs (`usyext_summary.csv`, the
-  `[integration]` time keys) is in units of the flow time λ₁,₀/De
-  (the viscocapillary time t_v for `"caber"`, the Rayleigh time t_R for
-  `"caber_inertial"`), not λ₁,₀ as the docs and docstrings said. The
-  integrator advances time with dt/dε = De/Wi; to convert t to
-  seconds multiply by λ₁,₀/De. Code unchanged. Affects
-  `docs/output_reference.md`, `docs/input_reference.md`,
-  `UsyextIntegrator.jl` and `UsyextFlows.jl`.
+**If you used an earlier version, two changes affect you:**
+
+- every **capillary-thinning** run uses a new default end-plate closure and
+  gives different numbers, unless you ask for the old closure;
+- an input file that **sets `C_phi`** must be edited.
+
+Steady extension, steady shear and start-up at constant Wi are not affected if
+the input file does not set `C_phi`.
+
+### Changed — breaking
+
+- **The default end-plate closure of the capillary-thinning flows is now the
+  energy cap** (`[flow] x_closure = "semenov"`, for `kind = "caber"` and
+  `"caber_inertial"`). The end-plate factor X of the capillary term (2X − 1)/R
+  used to rise to the fixed elastic value X_e = 3/2. It now rises to
+  X* = (1 + ψ*)/2, where ψ* = S/(S − ΔA) is the largest share of the capillary
+  pressure that the polymer can carry, S is its tensile stress and ΔA the free
+  energy it stores (after Semenov & Nyrkova 2022). In the shipped
+  `caber_example.toml` the minimum of Wi after the onset falls from 1.26 to 1.09.
+  - `x_closure = "standard"` **gives the old results**: every output column of
+    earlier versions is reproduced to the last printed digit.
+  - `fe_model = "fenepme"` with `Nm > 1` has no consistent free energy, so the
+    loader stops with an error for the energy cap. Such inputs now have to
+    set `x_closure = "standard"`.
+  - The capillary-thinning paper data shipped under
+    `julia/experiments/tnwpaper/data/` were computed with the standard closure.
+- **U_∞ = 0.325/2 and default `C_phi` = 0.5** (were 0.325 and 1). 0.325 is the
+  Doi–Edwards prefactor for the relaxation time of the end-to-end vector. The
+  relaxation time λ₁ of this package is that of the conformation tensor, which
+  is quadratic in that vector and relaxes twice as fast. The dimensionless
+  polymer stress depends only on U₁/C_φ, and the ratio of the two constants is
+  unchanged, so:
+  - an input file that does **not** set `[model] C_phi` gives the same results
+    as before;
+  - an input file that **sets** `C_phi` must **halve** it to reproduce earlier
+    results;
+  - if your `C_phi` was obtained independently of the old default (for example
+    0.39 for polystyrene in diethyl phthalate), keep it. The predicted polymer
+    stress is then half of what earlier versions gave, and the new value is the
+    correct one.
+
+  In code units `ckBT` and `etas` double and U₁ halves; the Trouton ratio,
+  Wi, the conformations and the stress columns do not change. The legacy
+  `[flow] U_R` override keeps its meaning. The constants are
+  `Drag.U_ZIMM_INF` and `Drag.DEFAULT_C_PHI`.
+
+### Added
+
+- `[flow] x_closure` and the keyword `load_usyext_context(toml; x_closure = …)`.
+- `caber_diag.csv` has two more columns, `psi` and `psistar`, after the
+  existing ones: the polymer stress over the capillary pressure, and its cap.
+- `julia/experiments/tnwpaper/approx/`: approximate capillary-thinning
+  trajectories, the normalizers of the elastocapillary diagram, and the
+  extraction of the hydrodynamic-interaction parameter h*_K from a measured
+  elastic point, with the model's or a measured relaxation time. Standard
+  library only; its own test is `test_approx.jl`.
+- `run_sweep.jl` writes `run_info.toml` with the resolved flow of each run,
+  including the closure.
+- CaBER toolkit: a menu for the end-plate closure. The finished example sweep
+  was recomputed with this version.
 
 ### Changed
 
@@ -29,6 +81,21 @@ All notable changes to C2D2.jl are documented here. The format follows
   cited in the docs and docstrings refer to report version 3
   ([10.5281/zenodo.24035542](https://doi.org/10.5281/zenodo.24035542)); they
   were checked against it and none needed changing.
+
+### Fixed
+
+- Documentation: the time `t` of unsteady runs (`usyext_summary.csv`, the
+  `[integration]` time keys) is in units of the flow time λ₁,₀/De
+  (the viscocapillary time t_v for `"caber"`, the Rayleigh time t_R for
+  `"caber_inertial"`), not λ₁,₀ as the docs and docstrings said. The
+  integrator advances time with dt/dε = De/Wi; to convert t to
+  seconds multiply by λ₁,₀/De. Code unchanged. Affects
+  `docs/output_reference.md`, `docs/input_reference.md`,
+  `UsyextIntegrator.jl` and `UsyextFlows.jl`.
+
+### Known issues
+
+The five items listed under v1.1.1 still apply.
 
 ## [1.1.1] — 2026-11-07
 

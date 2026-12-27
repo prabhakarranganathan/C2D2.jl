@@ -33,7 +33,8 @@ import TOML
 using ..Fene:        build_fene_model, na_for_model
 using ..Drag:        build_drag_assessor, drag_draining_ratio, drag_ratio_zimm,
                      parse_drag_interp, DEFAULT_P_PHI, default_p_phi, DEFAULT_Q_OES,
-                     parse_s_form, DEFAULT_G0_1D, DEFAULT_S_FORM, cu_lambda0_ratio
+                     parse_s_form, DEFAULT_G0_1D, DEFAULT_S_FORM, cu_lambda0_ratio,
+                     U_ZIMM_INF, DEFAULT_C_PHI
 using ..Spectrum:    build_spectrum_assessor
 using ..CoeffsRelax: build_coeffs_kernel
 using ..StyextFlows: PrincipalExtension, PlanarMixedFlow
@@ -154,12 +155,11 @@ end
 function _etas_from_lambdaZ(lambdaZ::Float64, kBT::Float64, E0::Float64,
                               hK_star::Float64, NK::Float64,
                               draining_model::Symbol)::Float64
-    U_INF     = 0.325
     alpha_inf = drag_draining_ratio(hK_star, Inf)
     alpha_c   = draining_model === :nondraining ?
                     alpha_inf :
                     drag_draining_ratio(hK_star, NK)
-    U = U_INF * alpha_c / alpha_inf
+    U = U_ZIMM_INF * alpha_c / alpha_inf
     return lambdaZ * kBT / (U * E0^3)
 end
 
@@ -268,7 +268,7 @@ function load_styext_context(toml_path :: AbstractString;
     drag_interp in (:cu, :oescui, :barecui) && !(isfinite(p_phi) && p_phi > 0) &&
         error("model.p_phi must be finite and > 0 for drag_interp = \"CU\"/\"OESCUI\"/\"BARECUI\". Got: $p_phi")
     # g0_1D / s_form (archived CU scheme only): relaxation-time factor g(s). C_phi: overlap
-    # constant in c = φ/(C_phi E₀³), read for all schemes. The defaults change nothing.
+    # constant in c = φ/(C_phi E₀³), read for all schemes (default 0.5).
     g0_1D  = drag_interp === :cu ? _getf(mod_sec, "g0_1D", DEFAULT_G0_1D) : DEFAULT_G0_1D
     s_form = (drag_interp === :cu && g0_1D != 1.0) ?
                  parse_s_form(_gets(mod_sec, "s_form", "sum")) : DEFAULT_S_FORM
@@ -282,7 +282,7 @@ function load_styext_context(toml_path :: AbstractString;
         @warn "model.q_oes is read only for drag_interp = \"OESI\"/\"OESCUI\"; ignored for $(drag_interp)"
     is_oes && !(isfinite(q_oes) && 0.0 <= q_oes <= 1.0) &&
         error("model.q_oes must be finite and in [0, 1] for drag_interp = \"OESI\"/\"OESCUI\". Got: $q_oes")
-    C_phi = _getf(mod_sec, "C_phi", 1.0)
+    C_phi = _getf(mod_sec, "C_phi", DEFAULT_C_PHI)
     (isfinite(C_phi) && C_phi > 0) || error("model.C_phi must be finite and > 0. Got: $C_phi")
     # De_mode: "input" (default) keeps λ₁,₀/λ_Z = ζ₀/ζ_Z from the drag model; "cu_fit" (legacy,
     # accepted with any drag_interp) replaces it by the Martin-type correlation
@@ -385,7 +385,7 @@ function load_styext_context(toml_path :: AbstractString;
     Qinf_sq = fe_model in (:fenepme, :hookean) ? Q0_sq * NK : Q0_sq * NK / Nm
 
     c_star = E0^(-3)
-    conc   = phi * c_star / C_phi      # c = φ/(C_phi E₀³)  (C_phi = 1: historical)
+    conc   = phi * c_star / C_phi      # c = φ/(C_phi E₀³)  (goes with U_∞ = 0.325/2)
     ckBT   = conc * kBT
 
     # ── Build drag LUT and spectrum assessor ──────────────────────────────────

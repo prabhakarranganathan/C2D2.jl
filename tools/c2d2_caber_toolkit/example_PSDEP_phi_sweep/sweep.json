@@ -19,6 +19,7 @@
   "eps0": 0,
   "fe_model": "fenepm",
   "drag_model": "c2d2",
+  "x_closure": "semenov",
   "strain_max": 25
  },
  "sweep": {

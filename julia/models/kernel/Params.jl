@@ -23,7 +23,8 @@ using ..Fene:      build_fene_model, na_for_model, _rouse_weight_matrix,
                    FenePME, FenePM, FeneP
 using ..Drag:      build_drag_assessor, DragAssessor, drag_draining_ratio,
                    parse_drag_interp, DEFAULT_P_PHI, default_p_phi, DEFAULT_Q_OES,
-                   parse_s_form, DEFAULT_G0_1D, DEFAULT_S_FORM, cu_lambda0_ratio
+                   parse_s_form, DEFAULT_G0_1D, DEFAULT_S_FORM, cu_lambda0_ratio,
+                   U_ZIMM_INF, DEFAULT_C_PHI
 using ..Spectrum:  build_spectrum_assessor, SpectrumAssessor
 using ..CoeffsRelax: build_coeffs_kernel, CoeffsKernel, closure_from_M_diag
 
@@ -120,7 +121,8 @@ struct C2D2Params
     # g0_1D: floor of g (CU only; 1.0 = off; the Rouse/Zimm value would be ≈ 0.44).
     # s_form: form of the screening variable s(N_c, N_t) (CU only; :sum).
     # C_phi : overlap constant in c = φ/(C_phi E₀³); divides the stress prefactor
-    #         (all drag schemes; 1.0 is the historical value).
+    #         (all drag schemes; default DEFAULT_C_PHI = 0.5, to be used with U_∞ = 0.325/2;
+    #         files written for U_∞ = 0.325 that set C_phi must halve it).
     g0_1D           :: Float64
     s_form          :: Symbol
     C_phi           :: Float64
@@ -168,11 +170,11 @@ function C2D2Params(Nm, NK, hK_star, phi, ic_volfrac,
                       Oh, De, gravity, N_cells, z_max, half_bridge,
                       t_max, dt_init, dt_min, dt_max, rtol, atol,
                       save_interval, output_dir, ic_type,
-                      :rp, DEFAULT_P_PHI, DEFAULT_G0_1D, DEFAULT_S_FORM, 1.0, :input, NaN)
+                      :rp, DEFAULT_P_PHI, DEFAULT_G0_1D, DEFAULT_S_FORM, DEFAULT_C_PHI, :input, NaN)
 end
 
 # Backward-compatible positional constructor (26 fields):
-# fills g0_1D = 1.0, s_form = :sum, C_phi = 1.0, De_mode = :input, De_Z = NaN.
+# fills g0_1D = 1.0, s_form = :sum, C_phi = DEFAULT_C_PHI, De_mode = :input, De_Z = NaN.
 function C2D2Params(Nm, NK, hK_star, phi, ic_volfrac,
                     fe_model, drag_model, draining_model, spectrum_model,
                     Oh, De, gravity, N_cells, z_max, half_bridge,
@@ -183,7 +185,7 @@ function C2D2Params(Nm, NK, hK_star, phi, ic_volfrac,
                       Oh, De, gravity, N_cells, z_max, half_bridge,
                       t_max, dt_init, dt_min, dt_max, rtol, atol,
                       save_interval, output_dir, ic_type,
-                      drag_interp, p_phi, DEFAULT_G0_1D, DEFAULT_S_FORM, 1.0, :input, NaN)
+                      drag_interp, p_phi, DEFAULT_G0_1D, DEFAULT_S_FORM, DEFAULT_C_PHI, :input, NaN)
 end
 
 # Backward-compatible positional constructor (29 fields):
@@ -264,7 +266,7 @@ function load_params_toml(path::String)::C2D2Params
                  parse_s_form(String(get(mod_sec, "s_form", "sum"))) : DEFAULT_S_FORM
     drag_interp === :cu && !(isfinite(g0_1D) && g0_1D > 0) &&
         error("[model] g0_1D must be finite and > 0 for drag_interp = \"CU\" (1.0 = off). Got: $(g0_1D)")
-    C_phi = Float64(get(mod_sec, "C_phi", 1.0))
+    C_phi = Float64(get(mod_sec, "C_phi", DEFAULT_C_PHI))
     (isfinite(C_phi) && C_phi > 0) ||
         error("[model] C_phi must be finite and > 0. Got: $(C_phi)")
     # q_oes: stretch-delayed shielding exponent, OESI/OESCUI only; 0 = shielding by overlap alone.
@@ -329,7 +331,7 @@ Q0_sq         : dimensionless equilibrium spring length squared (= 1 in our scal
 Qinf_sq       : dimensionless FENE pole (= NK for PME/PM, NK/Nm for P variant)
 Na            : number of X auxiliary variables
 zeta0_ratio   : equilibrium drag ratio ζ₀/ζ_Z
-U_zimm        : Zimm prefactor U = U_∞·α/α_∞ (= 0.325 for a non-draining theta coil)
+U_zimm        : Zimm prefactor U = U_∞·α/α_∞ (= U_ZIMM_INF = 0.325/2 for a non-draining theta coil)
 poly_prefactor: = −φ·U_zimm·(λ₁,₀/λ_Z)/(C_phi·De)  (= −χ/3 in the filament momentum equation);
                 λ₁,₀/λ_Z = De/De_Z when De_Z is given, else ζ₀/ζ_Z (includes g(s₀) for CU)
 lambda0_ratio : the λ₁,₀/λ_Z actually used (the field name keeps the older symbol λ₀)
@@ -342,7 +344,7 @@ struct RuntimeCtx
     Qinf_sq         :: Float64
     Na              :: Int
     zeta0_ratio     :: Float64
-    U_zimm          :: Float64   # Zimm prefactor U = U_∞ · α/α_∞  (0.325 for non-draining)
+    U_zimm          :: Float64   # Zimm prefactor U = U_∞ · α/α_∞  (0.325/2 for non-draining)
     poly_prefactor  :: Float64   # = −φ · U_zimm · (λ₁,₀/λ_Z) / (C_phi De)  (χ/3 with correct sign)
     lambda0_ratio   :: Float64   # λ₁,₀/λ_Z used in the prefactor: De/De_Z if De_Z given, else ζ₀/ζ_Z (model)
 end
@@ -419,24 +421,24 @@ function build_runtime_ctx(p::C2D2Params)::RuntimeCtx
     zeta0 = spectrum.zeta0_ratio
 
     # ---- Zimm pre-factor U_zimm = U_∞ · (α / α_∞) ----------------------------
-    # U_∞ ≈ 0.325 is the non-draining theta-chain constant (Kirkwood-Riseman).
+    # U_∞ = U_ZIMM_INF = 0.325/2 is the non-draining theta-chain constant for the
+    # relaxation time of the conformation tensor (see Drag.jl).
     # α is the draining factor for the full chain; α_∞ is its non-draining limit.
     # For :nondraining the ratio is 1.0 by construction.
-    U_INF      = 0.325   # non-draining theta-chain constant
     alpha_inf  = drag_draining_ratio(p.hK_star, Inf)   # ≈ 5.76
     alpha_coil = p.draining_model === :nondraining ?
                      alpha_inf :
                      drag_draining_ratio(p.hK_star, Float64(p.NK))
-    U_zimm = U_INF * alpha_coil / alpha_inf
+    U_zimm = U_ZIMM_INF * alpha_coil / alpha_inf
 
     # ---- Polymer stress prefactor in the filament momentum equation -----------
     # In the slender-filament (Ardekani-type) formulation the pressure-like variable is
     #   Π = AK(A) + χ · A · f · (M_zz − M_rr)
-    # with χ = 3 φ U_zimm (ζ₀/ζ_Z) / De.
+    # with χ = 3 φ U_zimm (ζ₀/ζ_Z) / (C_phi De).
     #
     # In the code, tau_diff = −3 Σ_p f_p (M_zz_p − M_rr_p), so the polymer
     # contribution to ∂Π/∂z is −(χ/3) · ∂(A · tau_diff)/∂z.
-    # Hence poly_prefactor = −χ/3 = −φ · U_zimm · (ζ₀/ζ_Z) / De.
+    # Hence poly_prefactor = −χ/3 = −φ · U_zimm · (ζ₀/ζ_Z) / (C_phi De).
     #
     # With the overlap constant, c = φ/(C_phi E₀³) and
     # χ/3 = φ · U · (λ₁,₀/λ_Z) / (C_phi · De).
@@ -519,12 +521,13 @@ computed from `chi` rather than from a chain model:
 Oh    = beta · Oh_Bhat                    (solvent Ohnesorge)
 De    = De_Bhat                           (De_Bhat is already Rayleigh-time De)
 chi   = 3 · Oh_Bhat · (1−β) / De_Bhat    (fundamental Oldroyd-B coupling)
-phi   = chi · De / (3 · U_zimm)           (proxy for chi; not a physical c/c*)
+phi   = chi · De · C_phi / (3 · U_zimm)   (proxy for chi; not a physical c/c*)
 z_max = Lambda / 2                        (half-bridge length)
 ```
 
-Note that `U_zimm` cancels when the stress is computed:
-`phi · U_zimm / De = chi / 3 = Oh_Bhat · (1−β) / De_Bhat`
+with `C_phi = DEFAULT_C_PHI`, the value a run has when its input does not set `C_phi`.
+`U_zimm/C_phi` cancels when the stress is computed:
+`phi · U_zimm / (C_phi · De) = chi / 3 = Oh_Bhat · (1−β) / De_Bhat`
 
 **Oh_Bhat > 1 regime (viscosity-dominated):** Bhat's time is the viscous time
 `t_v = η₀ R₀ / γ`, related by `t_v = Oh_Bhat · t_R`.  In that case:
@@ -546,7 +549,8 @@ function from_bhat(Oh_Bhat::Float64, beta::Float64, De_Bhat::Float64;
     De_Bhat > 0.0      || error("De_Bhat must be positive, got $De_Bhat")
     Lambda  > 0.0      || error("Lambda must be positive, got $Lambda")
 
-    U_zimm  = 0.325   # non-draining theta-chain Kirkwood–Riseman constant
+    U_zimm  = U_ZIMM_INF      # non-draining theta-chain constant
+    C_phi   = DEFAULT_C_PHI   # the run is assumed not to set [model] C_phi
     zeta0   = 1.0     # nondraining: ζ₀/ζ_Z = 1
 
     Oh    = beta * Oh_Bhat
@@ -560,8 +564,8 @@ function from_bhat(Oh_Bhat::Float64, beta::Float64, De_Bhat::Float64;
     chi = 3.0 * Oh_Bhat * (1.0 - beta) / De_Bhat
 
     # phi is back-computed from chi — it is NOT a physical polymer concentration here.
-    # U_zimm cancels in the stress: phi·U_zimm/De = chi/3 = Oh_Bhat·(1−β)/De_Bhat
-    phi = chi * De / (3.0 * U_zimm * zeta0)
+    # U_zimm/C_phi cancels in the stress: phi·U_zimm/(C_phi·De) = chi/3 = Oh_Bhat·(1−β)/De_Bhat
+    phi = chi * De * C_phi / (3.0 * U_zimm * zeta0)
 
     return (Oh=Oh, De=De, phi=phi, z_max=z_max, chi=chi)
 end

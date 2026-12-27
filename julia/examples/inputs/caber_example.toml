@@ -24,13 +24,14 @@ draining_model  = "partialdraining"   # "partialdraining" | "nondraining"       
 spectrum_model  = "auto"          # "auto" = Rouse spectrum for constant drag, blob spectrum for c2d2
 # drag_interp     = "OESCUI"      # C2D2 drag only: "RP" (default) | "BAREI" | "BARECUI" | "OESI" | "OESCUI"
 # q_oes           = 0.25          # "OESI"/"OESCUI" only: stretch-delayed shielding exponent         [default 0.0]
-# C_phi           = 1.0           # overlap constant                                                 [default 1.0]
+# C_phi           = 0.5           # overlap constant                                                 [default 0.5]
 
 [flow]
 kind      = "caber"               # "caber" viscocapillary (Oh >> 1) | "caber_inertial" (Oh << 1, needs Oh) | "constant"  [default "caber"]
 De        = 1.0                   # Deborah number lambda_{1,0} / t_v, t_v = eta_s R0 / gamma the viscocapillary time
                                   # (for "caber_inertial": lambda_{1,0} / t_R with the Rayleigh time t_R)   [default 1.0]
 alphas    = [-0.5, -0.5, 1.0]     # uniaxial extension along z                                       [default]
+x_closure = "semenov"             # end-plate closure: "semenov" energy cap X* = (1 + psi*)/2 | "standard" fixed X_e = 3/2  [default "semenov"]
 # Oh        = 0.005               # "caber_inertial" only: Ohnesorge number of the solvent           [default 0.005]
 # Wi        = 1.0                 # "constant" only: the fixed Weissenberg number                    [default 1.0]
 

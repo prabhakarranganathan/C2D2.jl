@@ -98,7 +98,8 @@ output files are explained in
   number Oh ≫ 1, input De = λ₁,₀/t_v with t_v the viscocapillary time) or
   `"caber_inertial"` for a low-viscosity solvent (Oh ≪ 1, inputs the
   Rayleigh-time Deborah number De_R and `Oh`; the polymer-stress prefactor is
-  derived from them). The run returns Wi, the filament radius and the chain
+  derived from them). The end-plate closure `[flow] x_closure` is described
+  below. The run returns Wi, the filament radius and the chain
   stretch against time.
 - You want **start-up of extension at fixed strain rate**: `[flow] kind =
   "constant"` with `Wi`.
@@ -153,11 +154,14 @@ Additional keys, all optional:
   factor is ψ = min(φ/E^q, 1): with the default `0` it is set by the overlap
   alone; `0.25` delays the onset of shielding as the chain stretches and is
   the value used in our current capillary-thinning work.
-- `C_phi`: overlap constant in φ = C_phi c E₀³ (default `1.0`; about 0.39 for
-  polystyrene in diethyl phthalate).
+- `C_phi`: overlap constant in φ = C_phi c E₀³ (default `0.5`; about 0.39 for
+  polystyrene in diethyl phthalate). The default was 1 before v1.2.0, when
+  the Zimm constant U_∞ was also twice its present value: files that do not
+  set `C_phi` give the same results, files that set it must halve it to
+  reproduce earlier results.
 
-All defaults reproduce v1.0.0 exactly, so existing input files run unchanged;
-the newer schemes are opt-in. A minimal shielded-blob `[model]` block:
+Apart from the end-plate closure of the capillary-thinning flow (next section), the defaults reproduce v1.0.0; the newer schemes are
+opt-in. A minimal shielded-blob `[model]` block:
 
 ```toml
 [model]
@@ -183,6 +187,22 @@ keys `g0_1D`, `s_form`; the `"RPD"`/`"RPDW"`/`"RPDP"` variants of `"RP"`; and
 ratio of the equilibrium relaxation time to its dilute value, λ₁,₀/λ_Z, by
 the Martin-type correlation (1 + φ^p)^(1/p) wherever that ratio enters, that
 is in the Deborah number and in the capillary-thinning prefactor U₁.
+
+## End-plate closure of the capillary-thinning flows
+
+The capillary term of the force balance is (2X − 1)/R. The factor X has its
+Newtonian value while the solvent carries the capillary pressure, and rises to an
+elastic value as the polymer takes over. `[flow] x_closure` selects that elastic value:
+
+| `x_closure` | elastic value of X | Notes |
+|---|---|---|
+| `"semenov"` | X* = (1 + ψ*)/2 with ψ* = S/(S − ΔA), from the polymer's tensile stress S and stored free energy ΔA | **default from v1.2.0**; the energy cap, after Semenov & Nyrkova (2022) |
+| `"standard"` | the fixed value 3/2 | gives the results of versions before 1.2.0 |
+
+The energy cap needs a spring law with a free energy: all of them with N_m = 1,
+and `"fenepm"` and `"fenep"` with any N_m. `"fenepme"` with N_m > 1 has none, and the
+loader asks for `"standard"`. Details are in
+[`docs/input_reference.md`](docs/input_reference.md).
 
 ## Notation
 
@@ -224,7 +244,14 @@ scheme, and the three solvers reproduce frozen reference outputs
 version of the code and with a full-tensor Python implementation) to a
 relative tolerance of 0.5%. The run takes about half a minute after
 compilation and ends with `All tests passed.` and exit code 0; a failing suite
-prints the last lines of its output. v1.1.1 passes 19 941 tests.
+prints the last lines of its output. v1.2.0 passes 20 044 tests.
+
+The approximate trajectories and the h*_K extraction have their own test, 145
+comparisons with the scripts used for the paper:
+
+```bash
+julia julia/experiments/tnwpaper/approx/test_approx.jl
+```
 
 Additional sweep-level validation is kept under
 [`docs/validation/`](docs/validation); see its
@@ -256,7 +283,8 @@ julia/
     c2d2ref/       reference cases (inputs for the regression tests)
     pmf/           steady simple-shear (planar mixed flow) driver + inputs
     test/          regression test suite
-    tnwpaper/      capillary-thinning paper: run scripts, harvested data, figures
+    tnwpaper/      capillary-thinning paper: run scripts, harvested data, figures;
+                   approx/ has the normalizers and the h*_K extraction
 tools/
   c2d2_caber_toolkit/  browser page that sets up, runs and plots CaBER sweeps
 docs/
@@ -269,7 +297,7 @@ docs/
 
 If you use this software, please cite both:
 
-- the software — this version (v1.1.1) is archived at [10.5281/zenodo.24033584](https://doi.org/10.5281/zenodo.24033584); the concept DOI [10.5281/zenodo.21089959](https://doi.org/10.5281/zenodo.21089959) always resolves to the latest version (metadata in [`CITATION.cff`](CITATION.cff)); and
+- the software — the concept DOI [10.5281/zenodo.21089959](https://doi.org/10.5281/zenodo.21089959) always resolves to the latest version; v1.1.1 is archived at [10.5281/zenodo.24033584](https://doi.org/10.5281/zenodo.24033584) (metadata in [`CITATION.cff`](CITATION.cff)); and
 - the accompanying technical report — [10.5281/zenodo.18012676](https://doi.org/10.5281/zenodo.18012676).
 
 ## License

@@ -28,7 +28,7 @@ drag_interp     = "RP"            # how the C2D2 drag joins its two limits: "RP"
                                   # "BAREI"/"BARECUI" bare-blob model, "OESI"/"OESCUI" shielded-blob model
 # p_phi           = 2.0           # blending exponent of the "...CUI" schemes                        [default 2.0]
 # q_oes           = 0.0           # stretch-delayed shielding exponent of "OESI"/"OESCUI" (0 to 1)    [default 0.0]
-# C_phi           = 1.0           # overlap constant in phi = C_phi c E0^3                           [default 1.0]
+# C_phi           = 0.5           # overlap constant in phi = C_phi c E0^3                           [default 0.5]
 # drag_lut_n_points = 4000        # points of the drag look-up table in E                           [default 4000]
 
 [flow]

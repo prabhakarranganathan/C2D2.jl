@@ -199,9 +199,9 @@ end  # Fene tests
         end
     end
 
-    # ── CU drag-interpolation scheme (2026-10-15, Aru→Ko handover) ───────────
+    # ── CU drag-interpolation scheme (2026-10-15) ───────────
     # Reference values: stand-alone Python (cu.py / smooth.py / compare.py) in
-    # Aru's overlap-crossover note; NK = 5000, partialdraining, p_phi = 1.86.
+    # an independent overlap-crossover note; NK = 5000, partialdraining, p_phi = 1.86.
     # Columns: h*K, E, phi, ζ/ζ_Z (RP), ζ/ζ_Z (CU).
     @testset "drag c2d2 CU scheme: RP/CU reference table" begin
         NK = 5000.0
@@ -307,7 +307,7 @@ end  # Fene tests
         end
     end
 
-    # ── U_1D relaxation factor g(s) (2026-10-17, Aru→Ko handover) ────────────
+    # ── U_1D relaxation factor g(s) (2026-10-17) ────────────
     @testset "CU g(s): definition, bit-identity when off, bare-ζ diagnostics" begin
         NK = 5000.0; hK = 0.25; p = 1.86; g0 = 0.44
         @test g1d_factor(0.0, g0, p) == 1.0
@@ -420,21 +420,73 @@ end  # Fene tests
         end
     end
 
+    @testset "U_inf = 0.325/2 with default C_phi = 0.5 reproduces the pair (0.325, 1.0)" begin
+        @test U_ZIMM_INF == 0.325 / 2 && DEFAULT_C_PHI == 0.5
+        @test U_ZIMM_INF / DEFAULT_C_PHI == 0.325
+        # load a filament TOML with and without [model] C_phi
+        toml(extra, draining) = """
+            [chain]
+            Nm = 3
+            NK = 5000.0
+            hK_star = 0.05
+            [concentration]
+            phi = 0.7
+            [model]
+            fe_model = "fenepme"
+            drag_model = "c2d2"
+            draining_model = "$draining"
+            spectrum_model = "blob"
+            $extra
+            [flow]
+            Oh = 1.0
+            De = 0.4
+            [grid]
+            N_cells = 50
+            z_max = 2.0
+            half_bridge = true
+            [time]
+            t_max = 1.0
+            dt_init = 1e-5
+            dt_min = 1e-13
+            dt_max = 1e-3
+            rtol = 1e-6
+            atol = 1e-9
+            [output]
+            save_interval = 0.05
+            output_dir = "output_test"
+            """
+        load(extra, draining) = mktemp() do path, io
+            write(io, toml(extra, draining)); close(io); load_params_toml(path)
+        end
+        for draining in ("nondraining", "partialdraining")
+            p = load("", draining); c = build_runtime_ctx(p)
+            @test p.C_phi == DEFAULT_C_PHI
+            # the old pair, written out: U_inf = 0.325, C_phi = 1.0
+            ratio  = draining == "nondraining" ? 1.0 :
+                         drag_draining_ratio(0.05, 5000.0) / drag_draining_ratio(0.05, Inf)
+            old_pf = -(0.7 * (0.325 * ratio) * c.zeta0_ratio) / (1.0 * 0.4)
+            @test c.poly_prefactor ≈ old_pf rtol=1e-14
+            # an explicit C_phi is used as given: the old default value now halves the stress
+            @test build_runtime_ctx(load("C_phi = 0.5", draining)).poly_prefactor == c.poly_prefactor
+            @test build_runtime_ctx(load("C_phi = 1.0", draining)).poly_prefactor ≈ c.poly_prefactor / 2 rtol=1e-14
+        end
+    end
+
     @testset "C_phi in the stress prefactor; C2D2Params back-compat constructors" begin
         base = (3, 5000.0, 0.25, 3.0, 0.3, :fenepme, :c2d2, :partialdraining, :blob,
                 1.0, 0.5, 0.0, 50, 2.0, true, 1.0, 1e-5, 1e-13, 1e-3, 1e-6, 1e-9,
                 0.05, "output_test", "bhat")
         p24 = C2D2Params(base...)                               # pre-2026-10-15 arity
         p26 = C2D2Params(base..., :cu, 1.86)                    # 2026-10-15 arity
-        @test p24.drag_interp === :rp && p24.g0_1D == 1.0 && p24.s_form === :sum && p24.C_phi == 1.0
-        @test p26.drag_interp === :cu && p26.g0_1D == 1.0 && p26.C_phi == 1.0
-        pC = C2D2Params(base..., :cu, 1.86, 1.0,  :sum_hard, 1.0)    # g off, C_phi = 1  (≡ p26)
-        pA = C2D2Params(base..., :cu, 1.86, 0.44, :sum_hard, 1.0)    # g on (hard N_c: s₀ = φ² − 1 = 8)
-        pB = C2D2Params(base..., :cu, 1.86, 0.44, :sum_hard, 0.5)    # g on, C_phi = 0.5
+        @test p24.drag_interp === :rp && p24.g0_1D == 1.0 && p24.s_form === :sum && p24.C_phi == DEFAULT_C_PHI == 0.5
+        @test p26.drag_interp === :cu && p26.g0_1D == 1.0 && p26.C_phi == DEFAULT_C_PHI
+        pC = C2D2Params(base..., :cu, 1.86, 1.0,  :sum_hard, 0.5)    # g off, C_phi = 0.5  (≡ p26)
+        pA = C2D2Params(base..., :cu, 1.86, 0.44, :sum_hard, 0.5)    # g on (hard N_c: s₀ = φ² − 1 = 8)
+        pB = C2D2Params(base..., :cu, 1.86, 0.44, :sum_hard, 0.25)   # g on, C_phi = 0.25
         c26, cC, cA, cB = build_runtime_ctx.((p26, pC, pA, pB))
         # 1. defaults bit-identical
         @test cC.poly_prefactor == c26.poly_prefactor && cC.zeta0_ratio == c26.zeta0_ratio
-        # 4. C_phi = 0.5 doubles poly_prefactor, nothing else changes
+        # 4. halving C_phi doubles poly_prefactor, nothing else changes
         @test cB.poly_prefactor ≈ 2 * cA.poly_prefactor rtol=1e-15
         @test cB.zeta0_ratio == cA.zeta0_ratio && cB.U_zimm == cA.U_zimm
         @test eval_drag(cB.kernel.drag_lut, 4.0) == eval_drag(cA.kernel.drag_lut, 4.0)
@@ -445,7 +497,7 @@ end  # Fene tests
 
         # 29-arg constructor (2026-10-17 am arity) fills De_mode = :input, De_Z = NaN
         @test pA.De_mode === :input && isnan(pA.De_Z)
-        c29 = build_runtime_ctx(C2D2Params(base..., :cu, 1.86, 0.44, :sum_hard, 1.0, :input, NaN))
+        c29 = build_runtime_ctx(C2D2Params(base..., :cu, 1.86, 0.44, :sum_hard, 0.5, :input, NaN))
         @test c29.params.q_oes == 0.0                                      # 31-field arity fills q_oes = 0
         p32 = C2D2Params(base..., :oescui, 2.0, 1.0, :sum, 1.0, :input, NaN, 0.25)
         @test p32.q_oes == 0.25 && build_runtime_ctx(p32).kernel.drag_lut.q_oes == 0.25 &&
@@ -472,8 +524,8 @@ end  # Fene tests
         @test cI.lambda0_ratio == base[11] / De_Z
     end
 
-    # ── v2 family: OESCUI / OESI / BARECUI / BAREI (2026-10-21/22, Aru→Ko handovers) ──
-    # Reference: Aru's oesi.py:zeta_v2 (copy in docs/validation/2026-10-22_oesi_v2/), full
+    # ── v2 family: OESCUI / OESI / BARECUI / BAREI (2026-10-21/22) ──
+    # Reference: oesi.py:zeta_v2 (copy in docs/validation/2026-10-22_oesi_v2/), full
     # double precision; partialdraining, p_phi = 2.0; D(A) shape factor.
     A_INF = 3π / 1.6366
     V2_REF   = joinpath(@__DIR__, "reference", "oesi_v2_reference_values.csv")
@@ -510,7 +562,7 @@ end  # Fene tests
             @test drag_ratio_zimm(E, phi, hK, NK, :c2d2, :partialdraining; drag_interp=:oescui)[1] == zv(E, phi, hK, NK, :oescui)[1]
             @test drag_ratio_zimm(E, phi, hK, NK, :c2d2, :partialdraining; drag_interp=:barecui)[1] == zv(E, phi, hK, NK, :barecui)[1]
         end
-        # spot values of the 22-Oct handover (h*K = 0.025, NK = 5000; bare, bare+CU, OESI, OESCUI)
+        # spot values (h*K = 0.025, NK = 5000; bare, bare+CU, OESI, OESCUI)
         for (E, phi, ref) in ((2.0, 0.0, (0.931934310668, 0.931934310668, 0.931934310668, 0.931934310668)),
                               (10.0, 1.0, (2.55991926212, 2.74830613808, 4.56729347679, 4.69300688369)),
                               (1.0, 1.0, (1.0, 1.41421356237, 1.07895500703, 1.52587280413)),
@@ -737,7 +789,7 @@ end  # Fene tests
         @test isnan(Drag._v2_cap_E(E_max, hK, NK, :partialdraining, true, 2.0))     # capped from E = 1
     end
 
-    # ── q_oes: stretch-delayed OES dressing (2026-10-22 pm, Aru→Ko handover) ──
+    # ── q_oes: stretch-delayed OES dressing (2026-10-22 pm) ──
     # ψ = min(φ/E^q, 1) in OESI/OESCUI; default 0 is bit-identical (checked by the dump of
     # acceptance item 5, not here).  Reference: oesi.py:zeta_v2(..., q=0.25) columns of
     # oesi_v2q_reference_values.csv.

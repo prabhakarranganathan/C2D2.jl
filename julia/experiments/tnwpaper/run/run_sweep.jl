@@ -167,7 +167,8 @@ end
 
 Run the usyext (CaBER) integrator for each De in De_values.
 sweep_dir/De_<v>/<run_id>/ holds summary.csv, caber_diag.csv,
-wi_feature_candidates.csv, wi_features_selected.csv, input.toml.
+wi_feature_candidates.csv, wi_features_selected.csv, input.toml, run_info.toml
+(the resolved flow, including the end-plate closure `x_closure`).
 
 Returns (wi_features_vs_De, Wi_e_vs_De) DataFrames.
 """
@@ -230,6 +231,12 @@ function run_usyext_sweep(sweep_dir::AbstractString,
         UsyextIntegrator.write_summary_csv(joinpath(outdir, "summary.csv"), traj)
         UsyextIntegrator.write_caber_diag_csv(joinpath(outdir, "caber_diag.csv"), traj)
         cp(input_toml, joinpath(outdir, "input.toml"); force=true)
+        # The resolved flow and end-plate closure (x_closure defaults to "semenov" when
+        # the TOML does not set it, so input.toml alone does not record it).
+        open(joinpath(outdir, "run_info.toml"), "w") do io
+            TOML.print(io, Dict("flow" => UsyextFlows.flow_info(flow),
+                                "written" => string(Dates.now())))
+        end
 
         @printf("  De=%-8g  %3d pts  %s  -> %s\n",
                 De, length(traj), _fmt_sec(elapsed), outdir)

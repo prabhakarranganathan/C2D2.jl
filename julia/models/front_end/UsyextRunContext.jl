@@ -30,13 +30,14 @@ module UsyextRunContext
 
 import TOML
 
-using ..Fene:           build_fene_model, na_for_model
+using ..Fene:           build_fene_model, na_for_model, has_free_energy
 using ..Drag:           build_drag_assessor, drag_draining_ratio, drag_ratio_zimm,
                         parse_drag_interp, DEFAULT_P_PHI, default_p_phi, DEFAULT_Q_OES,
-                     parse_s_form, DEFAULT_G0_1D, DEFAULT_S_FORM, cu_lambda0_ratio
+                     parse_s_form, DEFAULT_G0_1D, DEFAULT_S_FORM, cu_lambda0_ratio,
+                     U_ZIMM_INF, DEFAULT_C_PHI
 using ..Spectrum:       build_spectrum_assessor
 using ..CoeffsRelax:    build_coeffs_kernel
-using ..UsyextFlows:    ConstantWiFlow, CaberFlow, CaberInertialFlow
+using ..UsyextFlows:    ConstantWiFlow, CaberFlow, CaberInertialFlow, parse_x_closure
 using ..UsyextIntegrator: UsyextCtx, TolOpts, IntegrationPlan
 
 export load_usyext_context, build_initial_M
@@ -92,12 +93,11 @@ end
 function _etas_from_lambdaZ(lambdaZ::Float64, kBT::Float64, E0::Float64,
                               hK_star::Float64, NK::Float64,
                               draining_model::Symbol)::Float64
-    U_INF     = 0.325
     alpha_inf = drag_draining_ratio(hK_star, Inf)
     alpha_c   = draining_model === :nondraining ?
                     alpha_inf :
                     drag_draining_ratio(hK_star, NK)
-    U = U_INF * alpha_c / alpha_inf
+    U = U_ZIMM_INF * alpha_c / alpha_inf
     return lambdaZ * kBT / (U * E0^3)
 end
 
@@ -108,20 +108,20 @@ end
 
 Polymer prefactor of the capillary-thinning stress balance,
 U₁ = λ₁,₀ k_BT/(η_s E₀³) (report Sec. 4.5.1). Equals Γ_eq·U_Z, where
-Γ_eq = λ₁,₀/λ_Z and U_Z = U_∞·(α_c/α_∞) with U_∞ = 0.325 (the Zimm universal
-ratio of a non-draining theta coil), which is identically λ₁,₀ k_BT/(η_s E₀³)
-given the η_s formula used in this context. U₁ → 0.325 in the dilute
+Γ_eq = λ₁,₀/λ_Z and U_Z = U_∞·(α_c/α_∞) with U_∞ = 0.325/2 (the Zimm universal
+ratio of a non-draining theta coil, for the relaxation time of the
+conformation tensor; `Drag.U_ZIMM_INF`), which is identically λ₁,₀ k_BT/(η_s E₀³)
+given the η_s formula used in this context. U₁ → 0.325/2 in the dilute
 non-draining limit. The product φ·U₁ is formed inside `eval_flow`.
 """
 function _compute_U1(Gam_eq::Float64,
                      hK_star::Float64, NK::Float64,
                      draining_model::Symbol)::Float64
-    U_INF     = 0.325
     alpha_inf = drag_draining_ratio(hK_star, Inf)
     alpha_c   = draining_model === :nondraining ?
                     alpha_inf :
                     drag_draining_ratio(hK_star, NK)
-    Uz = U_INF * (alpha_c / alpha_inf)
+    Uz = U_ZIMM_INF * (alpha_c / alpha_inf)
     return Gam_eq * Uz
 end
 
@@ -210,7 +210,7 @@ end
 # ── Main loader ───────────────────────────────────────────────────────────────
 
 """
-    load_usyext_context(toml_path; De=nothing, phi=nothing, phi_kw=nothing)
+    load_usyext_context(toml_path; De=nothing, phi=nothing, phi_kw=nothing, x_closure=nothing)
         -> (ctx::UsyextCtx, flow, plan::IntegrationPlan, tol::TolOpts)
 
 Parse a USYEXT TOML file (transient extension or capillary thinning) and
@@ -223,6 +223,9 @@ Optional keyword overrides (useful for parameter sweeps from one file):
   phi    : overrides `[concentration] phi` (same spelling as `load_styext_context`)
   phi_kw : older spelling of `phi`, kept for existing scripts; giving both with
            different values is an error
+  x_closure : overrides `[flow] x_closure`, the end-plate closure of the CaBER
+           flows: "semenov" (the energy cap, default) or "standard" (X_e = 3/2,
+           the closure of the original Thin-n-Win runs); see UsyextFlows
 
 Returns
 -------
@@ -245,7 +248,8 @@ Example
 function load_usyext_context(toml_path :: AbstractString;
                               De        :: Union{Float64, Nothing} = nothing,
                               phi       :: Union{Float64, Nothing} = nothing,
-                              phi_kw    :: Union{Float64, Nothing} = nothing)
+                              phi_kw    :: Union{Float64, Nothing} = nothing,
+                              x_closure :: Union{AbstractString, Symbol, Nothing} = nothing)
 
     # `phi` and `phi_kw` are the same override; `phi_kw` is the older spelling.
     if phi !== nothing && phi_kw !== nothing && phi != phi_kw
@@ -317,7 +321,7 @@ function load_usyext_context(toml_path :: AbstractString;
     drag_interp in (:cu, :oescui, :barecui) && !(isfinite(p_phi) && p_phi > 0) &&
         error("model.p_phi must be finite and > 0 for drag_interp = \"CU\"/\"OESCUI\"/\"BARECUI\". Got: $p_phi")
     # g0_1D / s_form (archived CU scheme only): relaxation-time factor g(s). C_phi: overlap
-    # constant in c = φ/(C_phi E₀³), read for all schemes. The defaults change nothing.
+    # constant in c = φ/(C_phi E₀³), read for all schemes (default 0.5).
     g0_1D  = drag_interp === :cu ? _getf(mod_sec, "g0_1D", DEFAULT_G0_1D) : DEFAULT_G0_1D
     s_form = (drag_interp === :cu && g0_1D != 1.0) ?
                  parse_s_form(_gets(mod_sec, "s_form", "sum")) : DEFAULT_S_FORM
@@ -331,7 +335,7 @@ function load_usyext_context(toml_path :: AbstractString;
         @warn "model.q_oes is read only for drag_interp = \"OESI\"/\"OESCUI\"; ignored for $(drag_interp)"
     is_oes && !(isfinite(q_oes) && 0.0 <= q_oes <= 1.0) &&
         error("model.q_oes must be finite and in [0, 1] for drag_interp = \"OESI\"/\"OESCUI\". Got: $q_oes")
-    C_phi = _getf(mod_sec, "C_phi", 1.0)
+    C_phi = _getf(mod_sec, "C_phi", DEFAULT_C_PHI)
     (isfinite(C_phi) && C_phi > 0) || error("model.C_phi must be finite and > 0. Got: $C_phi")
     # De_mode: "input" (default) keeps λ₁,₀/λ_Z = ζ₀/ζ_Z from the drag model; "cu_fit" (legacy,
     # accepted with any drag_interp) replaces it by the Martin-type correlation
@@ -370,6 +374,9 @@ function load_usyext_context(toml_path :: AbstractString;
 
     Wi_const = _getf(flow_sec, "Wi", 1.0)
 
+    # End-plate closure of the CaBER flows (ignored for kind = "constant").
+    xc_sym = parse_x_closure(x_closure !== nothing ? x_closure : _gets(flow_sec, "x_closure", "semenov"))
+
     # ── Limits ────────────────────────────────────────────────────────────────
     max_frac_stretch_sq = _getf(lim_sec, "max_frac_stretch_sq", 0.999)
 
@@ -391,7 +398,7 @@ function load_usyext_context(toml_path :: AbstractString;
     c_star = E0^(-3)
     ckBT   = phi * c_star * kBT / C_phi      # c = φ/(C_phi E₀³)
     # Overlap ratio seen by the CaBER stress balance (K̃ = φ_σ U₁ and the ψ switch); the
-    # drag and spectrum keep the true φ. C_phi = 1 → φ_σ = φ (the historical value).
+    # drag and spectrum keep the true φ. Only U₁/C_phi matters to the stress.
     phi_stress = phi / C_phi
 
     # ── Drag LUT + spectrum ───────────────────────────────────────────────────
@@ -437,6 +444,12 @@ function load_usyext_context(toml_path :: AbstractString;
     fene    = build_fene_model(fe_model, Nm, Q0_sq, Qinf_sq)
     kernel  = build_coeffs_kernel(fene, drag_lut, spectrum)
 
+    if flow_kind in ("caber", "caber_inertial") && xc_sym === :semenov && !has_free_energy(fene)
+        error("flow.x_closure = \"semenov\" needs the stored free energy of the conformation, which " *
+              "fe_model = \"fenepme\" does not define for Nm = $Nm > 1 (its stress is not the derivative " *
+              "of a free energy). Use Nm = 1, fe_model = \"fenepm\" or \"fenep\", or x_closure = \"standard\".")
+    end
+
     # ── Axis indices ──────────────────────────────────────────────────────────
     alphas_vec = collect(alphas)
     i_ext      = argmax(alphas_vec)
@@ -452,24 +465,28 @@ function load_usyext_context(toml_path :: AbstractString;
         flow_ctx = ConstantWiFlow(De_val, Wi_const, alphas)
     elseif flow_kind == "caber"
         U_1      = _compute_U1(Gam_eq, hK_star, NK, draining_model)
-        flow_ctx = CaberFlow(De_val, alphas, phi_stress, U_1)
+        flow_ctx = CaberFlow(De_val, alphas, phi_stress, U_1; x_closure=xc_sym)
     elseif flow_kind == "caber_inertial"
         # De_val is interpreted as De_R (the Rayleigh-time Deborah number).
         # X_R = inertiocapillary Newtonian end-plate factor (default 0.5115, from the
         # self-similar prefactor A ≈ 0.47 of Gaillard et al.: 2X_R−1 = 2A³/9).
         X_R = _getf(flow_sec, "X_R", 0.5115)
         X_e = _getf(flow_sec, "Xe",  1.5)
+        xc_sym === :semenov && haskey(flow_sec, "Xe") &&
+            @warn "flow.Xe is used only with x_closure = \"standard\"; the energy cap sets X* = (1 + ψ*)/2"
         U_1 = _compute_U1(Gam_eq, hK_star, NK, draining_model)
 
         # The Ohnesorge number Oh is the inertial input: U_R is not an independent
         # constant but U_R = Oh·U₁/De_R (the relaxation time is carried by the
         # solvent), formed per evaluation inside eval_flow.  Oh = 0 is the degenerate
         # limit without polymer arrest and is allowed.  flow.U_R remains accepted as
-        # a legacy override; it is converted to the equivalent Oh = U_R·De_R/U₁ for
+        # a legacy override; it is converted to the equivalent Oh for
         # THIS De_R only (a constant-U_R sweep does not correspond to one fluid; give Oh).
+        # A U_R in an input file is c* k_BT R₀/γ with c* = 1/(DEFAULT_C_PHI E₀³), i.e. (U₁/DEFAULT_C_PHI)/De_v,
+        # the number it has always been (U_∞ = 0.325, C_phi = 1), so old files keep their stress.
         U_R_in = _getf(flow_sec, "U_R", NaN)
         if isfinite(U_R_in) && U_R_in >= 0
-            Oh_val = U_R_in * De_val / U_1
+            Oh_val = U_R_in * De_val * DEFAULT_C_PHI / U_1
             @info "caber_inertial: flow.U_R=$(U_R_in) override → equivalent Oh=$(Oh_val) at De_R=$(De_val)"
         else
             Oh_val = _getf(flow_sec, "Oh", NaN)
@@ -478,7 +495,8 @@ function load_usyext_context(toml_path :: AbstractString;
                 @info "caber_inertial: flow.Oh not specified — defaulting to Oh=0.005 (Gaillard aqueous)"
             end
         end
-        flow_ctx = CaberInertialFlow(De_val, alphas, phi_stress, Oh_val, U_1; XR=X_R, Xe=X_e)
+        flow_ctx = CaberInertialFlow(De_val, alphas, phi_stress, Oh_val, U_1; XR=X_R, Xe=X_e,
+                                     x_closure=xc_sym)
     else
         error("load_usyext_context: flow.kind=\"$flow_kind\" not implemented in Julia port yet")
     end

@@ -41,7 +41,8 @@ module UsyextIntegrator
 using LinearAlgebra: dot
 using Printf
 
-using ..UsyextFlows:   ConstantWiFlow, CaberFlow, eval_flow
+using ..UsyextFlows:   ConstantWiFlow, CaberFlow, eval_flow, uses_energy_cap, semenov_psistar
+using ..Fene:          fene_free_energy
 using ..CoeffsRelax:   CoeffsKernel, ClosureZ, eval_coeffs!
 using ..Stress:        polymer_stress
 using ..StateObs:      C2D2Obs
@@ -147,7 +148,7 @@ end
 One snapshot on the USYEXT trajectory (one row of summary.csv; see
 docs/output_reference.md for the meaning and units of each field).
 
-For CaBER runs the fields R, X, psi, N1_p, K_til carry the capillary flow state.
+For CaBER runs the fields R, X, psi, psistar, N1_p, K_til carry the capillary flow state.
 For constant-Wi runs those fields are NaN.
 """
 struct UsyextPoint
@@ -167,6 +168,7 @@ struct UsyextPoint
     R       :: Float64    # filament radius  (NaN for non-CaBER)
     X       :: Float64    # capillary geometry factor (NaN for non-CaBER)
     psi     :: Float64    # stress-balance psi  (NaN for non-CaBER)
+    psistar :: Float64    # cap ψ* of the end-plate closure (2 for x_closure = :standard; NaN for non-CaBER)
     N1_p    :: Float64    # polymer first normal stress diff (NaN for non-CaBER)
     K_til   :: Float64    # K̃ = φ·U₁ (viscous) or φ·U_R (inertial): polymer-stress prefactor (NaN for non-CaBER)
     status  :: Symbol     # :ok | :terminated
@@ -279,7 +281,12 @@ function _eval_state(ctx::UsyextCtx, flow, t::Float64, strain::Float64,
         N1_p -= 3.0 * fp[p] * (M[p, ctx.i_ext] - M[p, ctx.i_comp])
     end
 
-    flow_state = eval_flow(flow, t, strain, N1_p)
+    # Energy cap ψ* = S/(S − ΔA) of the end-plate closure (x_closure = :semenov):
+    # S = −N1_p, the same tensile stress that defines ψ; ΔA the stored free energy.
+    psistar = uses_energy_cap(flow) ?
+        semenov_psistar(-N1_p, fene_free_energy(ctx.kernel.fene, M)) : NaN
+
+    flow_state = eval_flow(flow, t, strain, N1_p, psistar)
 
     return flow_state, theta_p, sigma_p, fp, Y
 end
@@ -327,6 +334,7 @@ function _make_obs(ctx::UsyextCtx,
     R     = _fld(flow_state, :R)
     X     = _fld(flow_state, :X)
     psi   = _fld(flow_state, :psi)
+    psistar = _fld(flow_state, :psistar)
     N1_p  = _fld(flow_state, :N1_p)
     K_til = _fld(flow_state, :K_til)
 
@@ -334,7 +342,7 @@ function _make_obs(ctx::UsyextCtx,
                        Wi, De, Y,
                        etaE1, etaE2, Tr1, Tr2,
                        tau.xx, tau.yy, tau.zz,
-                       R, X, psi, N1_p, K_til,
+                       R, X, psi, psistar, N1_p, K_til,
                        status)
 end
 
@@ -793,10 +801,14 @@ end
 
 Write the capillary-thinning stress balance at each sample to CSV.
 
-Columns: idx,estrain,t,Wi,De,R,X,N1_p,K_til,capstress,polystress,viscstress
+Columns: idx,estrain,t,Wi,De,R,X,N1_p,K_til,capstress,polystress,viscstress,psi,psistar
   R  filament radius R/R₀;  X  end-plate (geometry) factor of the balance;
   N1_p  polymer first normal stress difference (τ_zz − τ_rr)/(c k_BT), negative in
-  extension;  K_til  polymer-stress prefactor φ U₁ (viscous) or φ U_R (inertial).
+  extension;  K_til  polymer-stress prefactor φ U₁ (viscous) or φ U_R (inertial);
+  psi  polymer normal stress over capillary pressure (the X switch variable);
+  psistar  its cap ψ*, X* = (1 + ψ*)/2: the energy cap for x_closure = "semenov",
+  2 for "standard".  (psi and psistar are appended last so that column positions
+  of earlier files are unchanged.)
 
 Only meaningful for CaBER runs; for constant-Wi runs R/X/N1_p/K_til are NaN.
 
@@ -811,7 +823,7 @@ Full description: docs/output_reference.md.
 """
 function write_caber_diag_csv(path::AbstractString, traj::Vector{UsyextPoint})
     open(path, "w") do io
-        println(io, "idx,estrain,t,Wi,De,R,X,N1_p,K_til,capstress,polystress,viscstress")
+        println(io, "idx,estrain,t,Wi,De,R,X,N1_p,K_til,capstress,polystress,viscstress,psi,psistar")
         for pt in traj
             R     = pt.R
             X     = pt.X
@@ -831,10 +843,11 @@ function write_caber_diag_csv(path::AbstractString, traj::Vector{UsyextPoint})
                 viscstress = capstress + polystress   # = 3·Wi by construction
             end
 
-            @printf(io, "%d,%g,%g,%g,%g,%g,%g,%g,%g,%g,%g,%g\n",
+            @printf(io, "%d,%g,%g,%g,%g,%g,%g,%g,%g,%g,%g,%g,%g,%g\n",
                     pt.idx, pt.estrain, pt.t,
                     Wi, De, R, X, N1_p, K_til,
-                    capstress, polystress, viscstress)
+                    capstress, polystress, viscstress,
+                    pt.psi, pt.psistar)
         end
     end
 end

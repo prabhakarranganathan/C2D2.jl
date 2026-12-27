@@ -1,0 +1,8 @@
+closure,model,m,q,rms,n,xmax,source
+cap,oescui,3.318,0.541,0.0314,5518,3.968,shielded blob C_phi = 0.5 and 5 both starts
+cap,barecui,3.088,0.528,0.0430,3846,6.176,bare blob
+cap,fenep,6.295,0.472,0.0582,3814,5.187,FENE-P
+lin2,oescui,5.230,0.616,0.0395,5273,2.941,shielded blob linear closure psi* = 2
+lin1,oescui,5.230,0.616,0.0395,5273,2.941,same curve as lin2 (only phi/psi* enters the stress terms)
+xv,oescui,5.230,0.616,0.0395,5273,2.941,constant X = Xv (fixed cap psi* = 2Xv - 1): lin2 curve
+xe,oescui,5.230,0.616,0.0395,5273,2.941,constant X = 3/2 (fixed cap 2Xv - 1 with De scaled): lin2 curve

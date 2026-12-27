@@ -65,6 +65,13 @@ The scripts assume the run outputs live at:
 
 These can be overridden by command-line arguments.
 
+## End-plate closure of the shipped data
+
+The harvested model curves under `data/` were computed with the standard end-plate
+closure (X_e = 3/2), the only one before v1.2.0. The solver's default is now the energy
+cap. To recompute the shipped data with the run scripts, add
+`["flow.x_closure", "standard"]` to the `set` list of each CaBER sweep in the plan file.
+
 ## Shipped data and reproducing the experimental-comparison figures
 
 The digitised experimental data and the harvested comparison tables for the four

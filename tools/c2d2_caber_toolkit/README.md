@@ -20,6 +20,7 @@ This page sets up capillary-thinning (CaBER) simulations with the C2D2 model, wr
 - Give the sweep a **run tag**. The run folder is named `<tag>_<date>_<time>`, so nothing is ever overwritten.
 - Pick a **preset** (the PS-in-DEP solutions of Clasen et al. 2006, with the parameter values we use) or type your own values. The De helper turns your λ<sub>1</sub>, η<sub>s</sub>, σ and R<sub>0</sub> into De.
 - Under *More settings*, **Drag interpolation** (`drag_interp`) picks the C2D2 drag scheme: `RP` (the technical report's original blob model, the default), the **bare-blob** model (`BAREI`, `BARECUI`) or the **shielded-blob** model (`OESI`, `OESCUI`). The `…CUI` variants blend the weakly and strongly screened limits smoothly with exponent `p_phi` (default 2); `OESI`/`OESCUI` also take `q_oes` (0 = shielding set by overlap alone, 0.25 = stretch-delayed shielding). `CU` is the earlier experimental blend. See the C2D2.jl README for details.
+- **End-plate closure** (`x_closure`), also under *More settings*, sets the elastic value of the factor X in the CaBER force balance: the energy cap (default) or the standard fixed value 3/2, which all versions of C2D2.jl before 1.2.0 used. FENE-PME with N<sub>m</sub> > 1 needs the standard closure.
 - Choose the **sweep parameter**, then give its values as a list or as a range. The swept field is greyed out in the form.
 - Fill in **where C2D2.jl lives** and, for a cluster, the SLURM settings.
 - The right-hand panel lists every run that will be written and previews each file. Then either **Create run folder…** (you choose the folder it goes in) or **Download as .zip**.
@@ -86,7 +87,7 @@ The code is written in dimensionless form. λ<sub>1</sub> (= `lambda0` = 1) is t
 - **Hencky strain** ε = 2 ln(R<sub>0</sub>/R).
 - **M** is the mean-square stretch of the chain relative to equilibrium. The column `E2` = Σ<sub>p</sub> S<sub>p</sub> tr **M**<sub>p</sub> equals N<sub>m</sub> at equilibrium, so M = `E2`/N<sub>m</sub>; the viewer plots M.
 - **η̃<sub>p</sub>** (column `etaE1`) is the polymer contribution to the extensional viscosity, scaled with n k<sub>B</sub>T λ<sub>1</sub>, where n is the number density of chains. Stresses `tau_*` are the polymer stress scaled with n k<sub>B</sub>T, in the solver's sign convention (negative in tension).
-- The mid-filament stress balance is 3Wi = (2X−1)De/R + K̃ N<sub>1,p</sub>. In terms of the output columns this reads `viscstress = capstress + polystress`, where `viscstress` = 3Wi is the solvent stress, `capstress` = (2X−1)De/R is the capillary stress and `polystress` = K̃N<sub>1,p</sub> is the polymer term. In the solver's sign convention `polystress` is negative in tension, so −`polystress` is the polymer's tensile stress. K̃ (column `K_til`) = U<sub>1</sub>φ weighs polymer stress against solvent stress, with U<sub>1</sub> = U<sub>Z</sub>λ<sub>1</sub>/λ<sub>Z</sub>.
+- The mid-filament stress balance is 3Wi = (2X−1)De/R + K̃ N<sub>1,p</sub>. In terms of the output columns this reads `viscstress = capstress + polystress`, where `viscstress` = 3Wi is the solvent stress, `capstress` = (2X−1)De/R is the capillary stress and `polystress` = K̃N<sub>1,p</sub> is the polymer term. In the solver's sign convention `polystress` is negative in tension, so −`polystress` is the polymer's tensile stress. K̃ (column `K_til`) = U<sub>1</sub>φ/C<sub>φ</sub> weighs polymer stress against solvent stress, with U<sub>1</sub> = U<sub>Z</sub>λ<sub>1</sub>/λ<sub>Z</sub>. The page does not write the overlap constant `C_phi`, so C<sub>φ</sub> has the default of C2D2.jl (0.5 from v1.2.0, 1 before; U<sub>Z</sub> was halved with it, and K̃ is the same).
 
 ### Output columns
 
@@ -112,12 +113,14 @@ The code is written in dimensionless form. λ<sub>1</sub> (= `lambda0` = 1) is t
 |---|---|
 | idx, estrain, t, Wi, De | as above |
 | R | filament radius R/R<sub>0</sub> |
-| X | the slender-filament geometry factor in (2X−1)/R, which moves from X<sub>v</sub> ≈ 0.713 (viscous) towards X<sub>e</sub> = 3/2 (elastic) |
+| X | the slender-filament geometry factor in (2X−1)/R, which moves from X<sub>v</sub> ≈ 0.713 (viscous) towards its elastic value: X* = (1+ψ*)/2 with the energy cap, 3/2 with the standard closure |
 | N1_p | polymer normal-stress difference in the solver's sign convention |
-| K_til | K̃ = U<sub>1</sub>φ |
+| K_til | K̃ = U<sub>1</sub>φ/C<sub>φ</sub> |
 | capstress | capillary stress (2X−1)De/R |
 | polystress | polymer term K̃ N1_p (negative in tension) |
 | viscstress | solvent stress, 3Wi |
+| psi | ψ, the polymer tensile stress over the capillary pressure, limited to ψ* |
+| psistar | ψ*, the largest value ψ can take (2 with the standard closure); `psi` and `psistar` are written from v1.2.0 |
 
 **`outputs/styext_*/summary.csv`** (steady uniaxial extension)
 
@@ -136,5 +139,5 @@ The viewer uses the rows with Wi > 0. Where the steady curve folds back (coil–
 
 - With **N<sub>m</sub> > 1** the default (`blob`) relaxation spectrum lets each mode cross over from Zimm to Rouse as the chain stretches and the solution crowds. This multimode spectrum has not yet been through peer review. The pure Rouse and Zimm scalings are offered as checks.
 - A **prestretch** ε<sub>0</sub> is applied affinely to every mode. With more than one mode the fast modes then start far from equilibrium, which is not physical, so we use prestretch with the single-mode model only.
-- Every key the page writes is read by the C2D2.jl v1.0.0 input readers (`StyextRunContext.jl`, `UsyextRunContext.jl`). The inputs are plain TOML and can be edited by hand.
+- Every key the page writes is read by the C2D2.jl v1.2.0 input readers (`StyextRunContext.jl`, `UsyextRunContext.jl`). The inputs are plain TOML and can be edited by hand.
 - Problems, questions: Prabhakar Ranganathan, prabhakar.ranganathan@monash.edu.

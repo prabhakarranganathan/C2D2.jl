@@ -41,6 +41,8 @@ Public API
   parse_drag_interp(str)                        -> scheme symbol (see below)
   default_p_phi(drag_interp)                    -> the scheme's default p_phi
   DEFAULT_P_PHI                                 -> 1.86 (CU);  DEFAULT_P_PHI_OESCUI -> 2.0 (CUI schemes)
+  U_ZIMM_INF                                    -> 0.325/2 (non-draining λ_Z k_BT/(η_s E₀³), conformation-tensor time)
+  DEFAULT_C_PHI                                 -> 0.5 (default overlap constant C_φ)
   DEFAULT_Q_OES                                 -> 0.0 (stretch-delayed shielding exponent; OESI/OESCUI only)
   oesi_dilute_weak_E(phi, E_max)                -> dilute/weakly-screened boundary E_b(φ) (NaN if none)
   oesi_shape_D(A)                               -> shape factor D(A) of the blob schemes
@@ -81,6 +83,7 @@ module Drag
 
 # PCHIP interpolation is implemented manually below (no external dependency).
 
+export U_ZIMM_INF, DEFAULT_C_PHI
 export drag_draining_ratio, drag_ratio_zimm, DragAssessor,
        build_drag_assessor, eval_drag, eval_drag_deriv,
        parse_drag_interp, DEFAULT_P_PHI, DEFAULT_P_PHI_OESCUI, default_p_phi,
@@ -93,6 +96,21 @@ export drag_draining_ratio, drag_ratio_zimm, DragAssessor,
 """Default Churchill–Usagi exponent p_φ of the archived "CU" scheme (fitted at rest to
 the Martin correlation for λ₁,₀/λ_Z; report Sec. 2.1.3)."""
 const DEFAULT_P_PHI = 1.86
+
+"""
+U_∞, the non-draining (theta-coil) limit of U = λ_Z k_BT/(η_s E₀³), with λ_Z the longest
+relaxation time of the CONFORMATION TENSOR.  The Doi–Edwards prefactor 0.325 belongs to the
+relaxation of the end-to-end vector; the conformation tensor is quadratic in that vector and
+relaxes twice as fast, hence 0.325/2.  Every solver takes the value from here.
+"""
+const U_ZIMM_INF = 0.325 / 2
+
+"""
+Default overlap constant C_φ in φ = C_φ c E₀³ (`[model] C_phi`).  Dimensionless stresses depend
+on U₁/C_φ only, and U_ZIMM_INF/DEFAULT_C_PHI = 0.325, the ratio of the versions that used
+U_∞ = 0.325 with C_φ = 1; inputs that do not set C_phi therefore give the same results as before.
+"""
+const DEFAULT_C_PHI = 0.5
 
 """
     parse_drag_interp(str) -> Symbol

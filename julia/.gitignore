@@ -20,6 +20,8 @@
 
 # ── Committed reference data (override the *.csv rule above) ───────────────
 !experiments/test/reference/*.csv
+!experiments/tnwpaper/approx/data/*.csv
+!experiments/tnwpaper/approx/examples/*.csv
 
 # ── Generated figures ──────────────────────────────────────────────────────
 *.pdf

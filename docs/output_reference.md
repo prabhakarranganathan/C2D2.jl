@@ -76,12 +76,20 @@ Sec. 4.5.1). For a constant-Wi run the columns from `R` on are NaN.
 |---|---|
 | `idx`, `estrain`, `t`, `Wi`, `De` | as in `summary.csv` |
 | `R` | filament radius R/R₀ = exp(−ε/2) |
-| `X` | end-plate (geometry) factor of the balance: its Newtonian value (0.7127 viscous, 0.5115 inertial) while the capillary pressure is carried by the solvent, 1.5 once the polymer stress dominates, linear in between |
+| `X` | end-plate (geometry) factor of the balance: its Newtonian value X₀ (0.7127 viscous, 0.5115 inertial) while the capillary pressure is carried by the solvent, rising linearly in ψ to X* = (1 + ψ*)/2 once the polymer takes its full share ψ* (X* = 1.5 for `x_closure = "standard"`) |
 | `N1_p` | polymer first normal stress difference (τ_zz − τ_rr)/(c k_BT); negative in extension |
-| `K_til` | polymer-stress prefactor of the balance: φ U₁ in the viscous limit, φ Oh U₁/De_R in the inertial limit, with U₁ = λ₁,₀ k_BT/(η_s E₀³) |
+| `K_til` | polymer-stress prefactor of the balance: φ U₁/C_φ in the viscous limit, φ Oh U₁/(C_φ De_R) in the inertial limit, with U₁ = λ₁,₀ k_BT/(η_s E₀³) |
 | `capstress` | capillary term (2X − 1) De / R |
 | `polystress` | polymer term K̃ N1_p (≤ 0: the polymer resists thinning) |
 | `viscstress` | their sum, the stress the solvent carries; equal to 3 Wi in the viscous limit, where the balance reads 3 Wi = capstress + polystress. In the inertial limit the balance is quadratic in Wi and this column is only the sum of the two terms |
+| `psi` | ψ = −φ U_R N1_p R (U_R = U₁/De viscous, Oh U₁/De_R inertial): the polymer normal stress over the capillary pressure, the switch variable of X (clamped to [0, ψ*]) |
+| `psistar` | the cap ψ* on ψ: S/(S − ΔA) from the conformation for `x_closure = "semenov"`, 2 for `"standard"`. `psi` and `psistar` are the last two columns, so the positions of the earlier columns are unchanged |
+
+## `run_info.toml` (TnW sweeps)
+
+Written per run by `julia/experiments/tnwpaper/run/run_sweep.jl`: the resolved flow
+(`UsyextFlows.flow_info`), including `x_closure`, which takes its default when the
+input file does not set it.
 
 ## Steady shear and planar mixed flow: `summary_sweep.csv`, `summary_pac.csv`
 

@@ -11,12 +11,12 @@ authors:
 repository-code: "https://github.com/prabhakarranganathan/C2D2.jl"
 url: "https://github.com/prabhakarranganathan/C2D2.jl"
 license: MIT
-version: "1.1.1"
-date-released: "2026-11-07"
+version: "1.2.0"
+date-released: "2026-12-27"
 identifiers:
   - type: doi
     value: "10.5281/zenodo.24033584"
-    description: "Archived software (this version, v1.1.1)"
+    description: "Archived software, v1.1.1"
   - type: doi
     value: "10.5281/zenodo.23848153"
     description: "Archived software, v1.1.0"

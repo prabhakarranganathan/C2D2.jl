@@ -35,6 +35,7 @@ kink_blend_width   = 0.03
 kind   = "caber"
 De     = 14.59857    # lambda_1 / t_v,  t_v = eta_s R0 / sigma
 alphas = [-0.5, -0.5, 1.0]
+x_closure = "semenov"    # end-plate closure (C2D2.jl >= 1.2.0; older versions ignore it)
 
 [limits]
 max_frac_stretch_sq = 0.95

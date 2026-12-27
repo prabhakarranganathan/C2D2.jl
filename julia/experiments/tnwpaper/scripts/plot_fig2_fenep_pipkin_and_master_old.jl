@@ -24,7 +24,7 @@ end
 const WICS  = 0.5
 const WISC  = 0.5          # FENE-P: no steady hysteresis
 const HV    = 0.1418
-const UINF  = 0.325
+const UINF  = 0.325        # U_∞/C_phi with C_phi = 0.5 (kernel: U_ZIMM_INF = 0.325/2); no C_phi here, do not halve
 const ETAP0 = 3.0
 const THETA = 0.2
 const NK0   = 3000.0
