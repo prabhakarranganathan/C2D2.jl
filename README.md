@@ -1,6 +1,6 @@
 # C2D2 — Conformation- and Concentration-Dependent Drag
 
-[![Software DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24033584.svg)](https://doi.org/10.5281/zenodo.24033584)
+[![Software DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25679565.svg)](https://doi.org/10.5281/zenodo.25679565)
 [![Report DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.18012676.svg)](https://doi.org/10.5281/zenodo.18012676)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -297,7 +297,7 @@ docs/
 
 If you use this software, please cite both:
 
-- the software — the concept DOI [10.5281/zenodo.21089959](https://doi.org/10.5281/zenodo.21089959) always resolves to the latest version; v1.1.1 is archived at [10.5281/zenodo.24033584](https://doi.org/10.5281/zenodo.24033584) (metadata in [`CITATION.cff`](CITATION.cff)); and
+- the software — this version (v1.2.0) is archived at [10.5281/zenodo.25679565](https://doi.org/10.5281/zenodo.25679565); the concept DOI [10.5281/zenodo.21089959](https://doi.org/10.5281/zenodo.21089959) always resolves to the latest version (metadata in [`CITATION.cff`](CITATION.cff)); and
 - the accompanying technical report — [10.5281/zenodo.18012676](https://doi.org/10.5281/zenodo.18012676).
 
 ## License

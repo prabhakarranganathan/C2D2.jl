@@ -15,6 +15,9 @@ version: "1.2.0"
 date-released: "2026-12-27"
 identifiers:
   - type: doi
+    value: "10.5281/zenodo.25679565"
+    description: "Archived software (this version, v1.2.0)"
+  - type: doi
     value: "10.5281/zenodo.24033584"
     description: "Archived software, v1.1.1"
   - type: doi

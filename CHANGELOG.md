@@ -97,6 +97,8 @@ the input file does not set `C_phi`.
 
 The five items listed under v1.1.1 still apply.
 
+Archived at [10.5281/zenodo.25679565](https://doi.org/10.5281/zenodo.25679565).
+
 ## [1.1.1] — 2026-11-07
 
 Documentation for human readers, plus one keyword alias. No computed value,
